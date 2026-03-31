@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>نظام إدارة العصابات المتكامل - النسخة الاحترافية</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+  
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    /* --- المتغيرات والهوية البصرية الجديدة --- */
+    :root {
+      --neon-red: #ff4d4d;
+      --dark-red: #991b1b;
+      --bg-dark: #050505;
+      --card-bg: rgba(15, 15, 15, 0.95);
+      --border-glow: rgba(255, 77, 77, 0.3);
+      --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* --- الأنيميشن --- */
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pulseGlow {
+      0% { box-shadow: 0 0 5px var(--border-glow); }
+      50% { box-shadow: 0 0 15px var(--border-glow); }
+      100% { box-shadow: 0 0 5px var(--border-glow); }
+    }
+
+    @keyframes bgMovement {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* --- الأساسيات --- */
+    * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    
+    body { 
+      margin: 0; 
+      background: radial-gradient(circle at center, #1a0505 0%, #000000 100%);
+      background-size: 200% 200%;
+      animation: bgMovement 15s ease infinite;
+      color: #e5e7eb; 
+      min-height: 100vh; 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      padding: 20px;
+      overflow-x: hidden;
+    }
+
+    /* Loader */
+    #loader {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: #000; z-index: 9999; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; transition: opacity 0.5s;
+    }
+    .scanner {
+      width: 200px; height: 2px; background: var(--neon-red);
+      box-shadow: 0 0 15px var(--neon-red); animation: scan 2s infinite;
+    }
+    @keyframes scan { 0%, 100% { transform: translateY(-20px); } 50% { transform: translateY(20px); } }
+
+    .app-shell { 
+        width: 100%; max-width: 1200px; margin: auto; 
+        animation: fadeInUp 0.8s ease-out;
+    }
+    
+    /* --- البطاقات --- */
+    .card { 
+      background: var(--card-bg); 
+      border-radius: 12px; 
+      border: 1px solid rgba(255,255,255,0.05); 
+      padding: 25px; 
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      backdrop-filter: blur(10px);
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+        content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 2px;
+        background: linear-gradient(90deg, transparent, var(--neon-red), transparent);
+    }
+
+    .title { 
+      font-size: 24px; font-weight: 800; margin-bottom: 10px; 
+      display: flex; align-items: center; gap: 12px; color: #fff;
+      text-transform: uppercase; letter-spacing: 1px;
+    }
+    .title span.icon { 
+      width: 40px; height: 40px; border-radius: 8px; 
+      background: var(--dark-red); color: #fff; 
+      display: flex; align-items: center; justify-content: center; 
+      font-weight: 900; border: 1px solid var(--neon-red);
+      box-shadow: 0 0 10px rgba(255, 77, 77, 0.4);
+    }
+    .subtitle { font-size: 13px; color: #888; margin-bottom: 14px; }
+
+    /* --- العناصر التفاعلية --- */
+    input, select, textarea { 
+      width: 100%; padding: 12px 15px; border-radius: 8px; 
+      border: 1px solid #222; background: #0a0a0a; color: #fff; 
+      font-size: 14px; transition: var(--transition);
+    }
+    input:focus, select:focus, textarea:focus { 
+      border-color: var(--neon-red); 
+      box-shadow: 0 0 10px rgba(255, 77, 77, 0.2);
+      background: #111;
+    }
+    
+    /* --- الأزرار --- */
+    button { 
+      border-radius: 8px; border: none; padding: 12px 20px; 
+      cursor: pointer; display: inline-flex; align-items: center; 
+      justify-content: center; gap: 8px; transition: var(--transition); 
+      font-weight: 700; text-transform: uppercase; font-size: 12px;
+    }
+    .btn-primary { 
+      background: var(--dark-red); color: #fff; 
+      border: 1px solid var(--neon-red);
+      box-shadow: 0 4px 15px rgba(153, 27, 27, 0.3);
+    }
+    .btn-primary:hover { 
+      transform: scale(1.03); background: var(--neon-red); 
+      box-shadow: 0 0 20px var(--neon-red);
+    }
+    .btn-ghost { background: rgba(255,255,255,0.05); color: #ccc; border: 1px solid #333; }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); color: #fff; border-color: #555; }
+    
+    .btn-danger { 
+        background: rgba(255, 0, 0, 0.1); color: #ff4d4d; border: 1px solid #ff0000; 
+    }
+    .btn-danger:hover { background: #ff0000; color: #fff; box-shadow: 0 0 15px #ff0000; }
+
+    /* --- التبويبات --- */
+    .tabs { 
+      display: flex; gap: 8px; background: rgba(0,0,0,0.4); 
+      border-radius: 10px; padding: 5px; border: 1px solid #222;
+    }
+    .tab { 
+      flex: 1; padding: 12px; border-radius: 6px; 
+      background: transparent; color: #666; transition: var(--transition);
+    }
+    .tab.active { 
+      background: var(--dark-red); color: #fff; 
+      box-shadow: 0 0 15px rgba(153, 27, 27, 0.5);
+      border: 1px solid var(--neon-red);
+    }
+    .tab:hover:not(.active) { color: #fff; background: rgba(255,255,255,0.05); }
+
+    /* --- القوائم --- */
+    .list { border-radius: 10px; border: 1px solid #222; background: #070707; overflow: hidden; }
+    .item { 
+      border-bottom: 1px solid #111; padding: 15px; 
+      transition: var(--transition); background: transparent;
+    }
+    .item:hover { 
+      background: rgba(255, 77, 77, 0.03); 
+      border-right: 4px solid var(--neon-red);
+      padding-right: 19px;
+    }
+    
+    /* --- المحادثة --- */
+    .msg-log { background: #080808; border-radius: 10px; border: 1px solid #1a1a1a; padding: 20px; }
+    .bubble { 
+      max-width: 75%; padding: 12px 16px; border-radius: 15px; 
+      font-size: 14px; margin-bottom: 10px; border: 1px solid transparent;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    .msg-user { 
+      align-self: flex-start; background: #1a1a1a; color: #ddd; 
+      border-bottom-right-radius: 2px; border-color: #333;
+    }
+    .msg-sys { 
+      align-self: flex-end; background: linear-gradient(135deg, #7f1d1d, #b91c1c); 
+      color: #fff; border-bottom-left-radius: 2px; 
+      box-shadow: 0 4px 15px rgba(153, 27, 27, 0.4);
+    }
+
+    /* --- الخريطة --- */
+    #gang-map-container { 
+        border-radius: 12px; border: 2px solid #222; overflow: hidden;
+        box-shadow: 0 0 30px rgba(0,0,0,0.5);
+    }
+    .map-controls {
+        background: rgba(0, 0, 0, 0.85) !important;
+        backdrop-filter: blur(5px);
+        border: 1px solid var(--neon-red) !important;
+        border-radius: 8px !important;
+    }
+
+    /* شارات */
+    .pill { padding: 4px 12px; border-radius: 20px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+    .pill-red { background: var(--neon-red); color: #fff; box-shadow: 0 0 10px var(--neon-red); }
+
+    /* تحسينات عامة */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: #000; }
+    ::-webkit-scrollbar-thumb { background: var(--dark-red); border-radius: 10px; }
+    .small-danger { padding: 4px 8px; font-size: 10px; }
+    
+    /* تنسيق التحكم بالحالة */
+    .war-status-control {
+      background: #111;
+      border: 1px solid #333;
+      color: #fff;
+      font-size: 10px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      width: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="loader">
+    <div class="title" style="margin-bottom: 20px;">
+        <span class="icon">G</span> <span>BLACK NETWORK</span>
+    </div>
+    <div class="scanner"></div>
+    <div class="subtitle" style="margin-top: 15px;">جاري الدخول إلى الشبكة السوداء ... </div>
+  </div>
+
+  <div class="app-shell">
+    
+    <div id="auth-container">
+      <div class="card" style="max-width: 420px; margin: auto;">
+        <div class="title">
+          <span class="icon">G</span>
+          <div> الشبكة السوداء <div class="subtitle">CRYPTED ACCESS POINT</div></div>
+        </div>
+
+        <div id="login-box">
+          <label>اسم المستخدم</label>
+          <input id="login-name" placeholder="IDENTIFICATION NAME">
+          <label class="mt-3" style="margin-top:15px">الرمز السري</label>
+          <input id="login-pass" type="password" placeholder="••••••••">
+          <button class="btn-primary mt-3" style="width: 100%; margin-top:20px" id="btn-login">دخول النظام</button>
+          <div class="subtitle mt-3" style="text-align: center; margin-top:15px">غير مسجل؟ <span id="show-register" style="color: var(--neon-red); cursor: pointer; font-weight:bold;">تفعيل كود الوصول</span></div>
+        </div>
+
+        <div id="register-box" style="display:none;">
+          <label>كود الدعوة</label>
+          <input id="reg-code" placeholder="INVITATION CODE">
+          <label class="mt-3" style="margin-top:15px">اسم المستخدم الجديد</label>
+          <input id="reg-name" placeholder="CHOOSE CODENAME">
+          <label class="mt-3" style="margin-top:15px">رابط الصورة الشخصية</label>
+          <input id="reg-avatar" placeholder="IMAGE URL (https://...)">
+          
+          <label class="mt-3" style="margin-top:15px">الرمز السري</label>
+          <input id="reg-pass" type="password" placeholder="SECURE PASSWORD">
+          <button class="btn-primary mt-3" style="width: 100%; margin-top:20px" id="btn-register">إنشاء الهوية</button>
+          <div class="subtitle mt-3" style="text-align: center; margin-top:15px"><span id="show-login" style="color: var(--neon-red); cursor: pointer;">العودة لنقطة الدخول</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="app-container" style="display:none;">
+      <div class="card">
+        <div class="flex-between mb-3" style="border-bottom: 1px solid #222; padding-bottom: 20px; margin-bottom: 20px; display:flex; justify-content:space-between; align-items:center;">
+          <div class="title">
+            <span class="icon">G</span>
+            <div>
+              الشبكة السوداء
+              <div class="subtitle" id="user-info-display">AUTHENTICATING...</div>
+            </div>
+          </div>
+          <div class="flex gap-2" style="display:flex; gap:10px; align-items:center;">
+            <span class="pill pill-red" id="display-rank" style="font-weight:bold">RANK: GUEST</span>
+            <button class="btn-danger small" id="btn-logout">خروج آمن</button>
+          </div>
+        </div>
+
+        <div class="tabs mb-3" style="margin-bottom:20px">
+          <button class="tab active" data-tab="gangs-tab" id="nav-gangs">العصابات</button>
+          <button class="tab" data-tab="members-tab">الأعضاء</button>
+          <button class="tab" data-tab="tasks-tab">العمليات</button>
+          <button class="tab" data-tab="locations-tab">الخريطة</button>
+          <button class="tab" data-tab="gangwar-tab">الحروب</button>
+          <button class="tab" data-tab="market-tab">السوق</button>
+          <button class="tab" data-tab="orders-tab" id="nav-orders" style="display:none;">الطلبات</button>
+          <button class="tab" data-tab="messages-tab">المراسلات</button>
+        </div>
+
+        <div id="gangs-tab" class="tab-panel">
+          <div class="grid-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+            <div class="godfather-only">
+              <h3 style="color:var(--neon-red)">تأسيس عصابة</h3>
+              <label>الاسم الرسمي</label>
+              <input id="in-gang-name" placeholder="GANG NAME">
+              <label class="mt-3" style="margin-top:15px">لون التمييز (Neon)</label>
+              <input id="in-gang-color" type="color" value="#ff0000" style="height: 50px; cursor:pointer">
+              <button class="btn-primary mt-3" style="width:100%; margin-top:15px" id="btn-create-gang">تأكيد التأسيس</button>
+            </div>
+            <div id="gangs-list-container"> 
+              <div class="flex-between" style="display:flex; justify-content:space-between; align-items:center">
+                <h3>العصابات النشطة</h3>
+                <span class="pill pill-red" id="count-gangs">0</span>
+              </div>
+              <div class="list" id="list-gangs" style="margin-top:10px"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="members-tab" class="tab-panel" style="display:none;">
+          <div class="grid-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+            <div class="admin-only">
+              <h3 style="color:var(--neon-red)">التوظيف والرقابة</h3>
+              <label>العصابة</label>
+              <select id="sel-invite-gang"></select>
+              <label class="mt-3" style="margin-top:15px">الرتبة العسكرية</label>
+              <select id="sel-invite-rank">
+                <option value="Recruit">عضو جديد (Recruit)</option>
+                <option value="Co Boss">نائب (Co Boss)</option>
+                <option value="Boss">قائد (Boss)</option>
+              </select>
+              <button class="btn-ghost mt-3" id="btn-gen-invite" style="width: 100%; margin-top:15px">توليد شفرة انضمام</button>
+              <div id="invite-output" class="mt-3" style="text-align: center; font-weight: bold; color: var(--neon-red); background:rgba(0,0,0,0.3); padding:10px; border-radius:8px"></div>
+            </div>
+            <div>
+              <h3>قاعدة بيانات الأعضاء</h3>
+              <div class="list" id="list-members"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="locations-tab" class="tab-panel" style="display:none;">
+          <div class="flex-between mb-2" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px">
+            <h3>نظام تحديد المواقع العالمي (V)</h3>
+            <div class="pill pill-red">LIVE SATELLITE FEED</div>
+          </div>
+          <div id="gang-map-container" style="height: 600px;">
+            <div class="map-controls godfather-only" id="map-editor-tools" style="padding:15px">
+              <label>لون المنطقة</label>
+              <input type="color" id="map-shape-color" value="#ff0000">
+              <label style="margin-top:10px">الشفافية</label>
+              <input type="range" id="map-shape-opacity" min="0.1" max="1" step="0.1" value="0.5">
+            </div>
+            <div id="gang-map" style="height:100%"></div>
+          </div>
+        </div>
+
+        <div id="tasks-tab" class="tab-panel" style="display:none;">
+            <div class="grid-2" style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px;">
+                <div class="godfather-only">
+                    <h3>أوامر العمليات</h3>
+                    <input id="in-task-title" placeholder="اسم العملية">
+                    <select id="sel-task-gang" class="mt-3" style="margin-top:10px"></select>
+                    <textarea id="in-task-desc" class="mt-3" style="margin-top:10px" placeholder="تفاصيل المهمة السرية..."></textarea>
+                    <button class="btn-primary mt-3" style="width:100%; margin-top:10px" id="btn-create-task">إرسال الأمر</button>
+                </div>
+                <div>
+                    <h3>العمليات القائمة</h3>
+                    <div class="list" id="list-tasks"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="gangwar-tab" class="tab-panel" style="display:none;">
+            <div class="grid-2" style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px;">
+                <div class="admin-only">
+                    <h3 style="color:var(--neon-red)">إعلان حرب</h3>
+                    <select id="sel-war-enemy"></select>
+                    <textarea id="in-war-note" class="mt-3" style="margin-top:10px" placeholder="شروط النزاع..."></textarea>
+                    <button class="btn-danger mt-3" id="btn-request-war" style="width: 100%; margin-top:10px">إرسال التحدي</button>
+                </div>
+                <div>
+                    <h3>سجل الاشتباكات</h3>
+                    <div class="list" id="list-war-status"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="market-tab" class="tab-panel" style="display:none;">
+            <div class="grid-2" style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px;">
+                <div class="godfather-only">
+                    <h3>تحديث المخزون</h3>
+                    <input id="mk-in-name" placeholder="اسم السلعة">
+                    <input id="mk-in-price" type="number" placeholder="السعر" class="mt-3" style="margin-top:10px">
+                    <input id="mk-in-img" placeholder="رابط الصورة" class="mt-3" style="margin-top:10px">
+                    <button class="btn-primary mt-3" id="btn-mk-add" style="width:100%; margin-top:10px">إضافة للسوق</button>
+                </div>
+                <div>
+                    <h3>المعدات المتاحة</h3>
+                    <div class="list" id="list-market"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="orders-tab" class="tab-panel" style="display:none;">
+            <h3>طلبات الإمداد الواردة</h3>
+            <div class="list" id="list-orders"></div>
+        </div>
+
+        <div id="messages-tab" class="tab-panel" style="display:none;">
+            <div class="grid-2" style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px;">
+                <div>
+                    <h3>جهات الاتصال</h3>
+                    <div class="list" id="list-chats"></div>
+                </div>
+                <div id="chat-window" class="card" style="display:none; background:rgba(0,0,0,0.5); padding:15px">
+                    <h4 id="active-chat-name" style="margin-top:0; border-bottom:1px solid #333; padding-bottom:10px"></h4>
+                    <div class="msg-log" id="chat-messages" style="height:350px; display:flex; flex-direction:column; overflow-y:auto"></div>
+                    <div class="flex gap-2 mt-3" style="display:flex; gap:10px; margin-top:15px">
+                        <input id="chat-input" placeholder="اكتب رسالة مشفرة...">
+                        <button class="btn-primary" id="btn-send-msg">إرسال</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* --- إعدادات Supabase الجديدة --- */
+    const SUPABASE_URL = 'https://qpavymrowesziolyxicb.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_kD2FUz460XvmB1CDGmZQeg_FwGPcKgm';
+    const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    /* --- المؤثرات البصرية الإضافية --- */
+    window.addEventListener('load', () => {
+        setTimeout(() => {
+            const loader = document.getElementById('loader');
+            loader.style.opacity = '0';
+            setTimeout(() => loader.style.display = 'none', 500);
+        }, 1500);
+    });
+
+    function playClickSound() {
+        const audio = new Audio('https://www.soundjay.com/buttons/sounds/button-16.mp3');
+        audio.volume = 0.2;
+    }
+
+    document.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', playClickSound);
+    });
+
+    /* --- منطق البرمجة المطور --- */
+    const state = {
+      currentUser: null,
+      activeChatTarget: null,
+      gangs: JSON.parse(localStorage.getItem('g_gangs')) || [],
+      members: JSON.parse(localStorage.getItem('g_members')) || [
+        { id: 'u1', name: 'godfather', pass: '1234', rank: 'godfather', gangId: null, avatar: 'https://via.placeholder.com/40' }
+      ],
+      tasks: JSON.parse(localStorage.getItem('g_tasks')) || [],
+      invites: JSON.parse(localStorage.getItem('g_invites')) || [],
+      market: JSON.parse(localStorage.getItem('g_market')) || [],
+      orders: JSON.parse(localStorage.getItem('g_orders')) || [],
+      messages: JSON.parse(localStorage.getItem('g_msgs')) || [],
+      mapShapes: JSON.parse(localStorage.getItem('g_map')) || [],
+      gangWars: JSON.parse(localStorage.getItem('g_wars')) || [] 
+    };
+
+    let shoppingCart = [];
+    let mainMap = null;
+    let drawnItems = null;
+
+    // دالة المزامنة المعدلة لتدعم Supabase
+    async function syncData() {
+      localStorage.setItem('g_gangs', JSON.stringify(state.gangs));
+      localStorage.setItem('g_members', JSON.stringify(state.members));
+      localStorage.setItem('g_tasks', JSON.stringify(state.tasks));
+      localStorage.setItem('g_invites', JSON.stringify(state.invites));
+      localStorage.setItem('g_market', JSON.stringify(state.market));
+      localStorage.setItem('g_orders', JSON.stringify(state.orders));
+      localStorage.setItem('g_msgs', JSON.stringify(state.messages));
+      localStorage.setItem('g_map', JSON.stringify(state.mapShapes));
+      localStorage.setItem('g_wars', JSON.stringify(state.gangWars)); 
+      
+      // رفع البيانات لسابابيس (جدول واحد موحد للمشروع)
+      await _supabase.from('black_network_data').upsert({
+          id: 1,
+          gangs: state.gangs,
+          members: state.members,
+          tasks: state.tasks,
+          invites: state.invites,
+          market: state.market,
+          orders: state.orders,
+          messages: state.messages,
+          mapShapes: state.mapShapes,
+          gangWars: state.gangWars
+      });
+
+      window.dispatchEvent(new Event('storage'));
+    }
+
+    // جلب البيانات الأولية من Supabase
+    async function loadDataFromCloud() {
+        const { data, error } = await _supabase.from('black_network_data').select('*').single();
+        if(data) {
+            state.gangs = data.gangs;
+            state.members = data.members;
+            state.tasks = data.tasks;
+            state.invites = data.invites;
+            state.market = data.market;
+            state.orders = data.orders;
+            state.messages = data.messages;
+            state.mapShapes = data.mapShapes;
+            state.gangWars = data.gangWars;
+            refreshUI();
+        }
+    }
+
+    // الاشتراك في التحديثات المباشرة
+    _supabase.channel('any').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'black_network_data' }, payload => {
+        const d = payload.new;
+        state.gangs = d.gangs;
+        state.members = d.members;
+        state.tasks = d.tasks;
+        state.invites = d.invites;
+        state.market = d.market;
+        state.orders = d.orders;
+        state.messages = d.messages;
+        state.mapShapes = d.mapShapes;
+        state.gangWars = d.gangWars;
+        refreshUI();
+    }).subscribe();
+
+    loadDataFromCloud();
+
+    // --- وظائف التحكم الجديدة للحروب ---
+    window.changeWarStatus = (warId, newStatus) => {
+        const war = state.gangWars.find(w => w.id === warId);
+        if(war) {
+            war.status = newStatus;
+            syncData();
+            refreshUI();
+        }
+    };
+
+    window.deleteWar = (warId) => {
+        if(!confirm("⚠️ هل تريد حذف سجل الحرب هذا نهائياً؟")) return;
+        state.gangWars = state.gangWars.filter(w => w.id !== warId);
+        // حذف الطلب المرتبط بها أيضاً إذا وجد
+        state.orders = state.orders.filter(o => o.id !== warId);
+        syncData();
+        refreshUI();
+    };
+
+    // --- وظائف الحذف التي تم إسنادها للقود فاذر ---
+    window.deleteGang = (gangId) => {
+        if(!confirm("⚠️ تحذير: سيتم حذف العصابة وجميع أعضائها نهائياً! هل أنت متأكد؟")) return;
+        state.members = state.members.filter(m => m.gangId !== gangId);
+        state.gangs = state.gangs.filter(g => g.id !== gangId);
+        syncData();
+        refreshUI();
+    };
+
+    window.deleteMember = (memberId) => {
+        if(!confirm("⚠️ تحذير: سيتم حذف هوية هذا العضو من النظام. هل أنت متأكد؟")) return;
+        state.members = state.members.filter(m => m.id !== memberId);
+        syncData();
+        refreshUI();
+    };
+
+    window.deleteMapLayer = (id) => {
+      drawnItems.eachLayer(layer => {
+        if(layer.feature.properties.id === id) drawnItems.removeLayer(layer);
+      });
+      saveMap();
+    };
+
+    window.deleteTask = (taskId) => {
+        if(!confirm("حذف المهمة؟")) return;
+        state.tasks = state.tasks.filter(t => t.id !== taskId);
+        syncData(); refreshUI();
+    };
+
+    window.deleteMarketItem = (id) => {
+        if(!confirm("حذف السلعة من السوق؟")) return;
+        state.market = state.market.filter(i => i.id !== id);
+        syncData(); refreshUI();
+    };
+
+    const authBtn = document.getElementById('btn-login');
+    authBtn.onclick = () => {
+      const name = document.getElementById('login-name').value.toLowerCase();
+      const pass = document.getElementById('login-pass').value;
+      const user = state.members.find(u => u.name.toLowerCase() === name && u.pass === pass);
+      if(user) { state.currentUser = user; initApp(); } 
+      else { alert("خطأ في بيانات الدخول"); }
+    };
+
+    document.getElementById('btn-register').onclick = () => {
+      const code = document.getElementById('reg-code').value.toUpperCase();
+      const name = document.getElementById('reg-name').value;
+      const pass = document.getElementById('reg-pass').value;
+      const avatar = document.getElementById('reg-avatar').value || 'https://via.placeholder.com/40';
+      const inv = state.invites.find(i => i.code === code && !i.used);
+      if(!inv) return alert("كود غير صالح");
+      const newUser = { id: Date.now().toString(), name, pass, rank: inv.rank, gangId: inv.gangId, avatar: avatar };
+      state.members.push(newUser);
+      inv.used = true;
+      syncData();
+      alert("تم التسجيل! سجل دخولك الآن.");
+      document.getElementById('show-login').click();
+    };
+
+    document.getElementById('btn-logout').onclick = () => location.reload();
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.style.display = 'none');
+        btn.classList.add('active');
+        const target = btn.getAttribute('data-tab');
+        const targetEl = document.getElementById(target);
+        targetEl.style.display = 'block';
+        targetEl.style.animation = 'fadeInUp 0.5s ease';
+        if(target === 'locations-tab') initMap();
+      };
+    });
+
+    document.getElementById('show-register').onclick = () => {
+      document.getElementById('login-box').style.display = 'none';
+      document.getElementById('register-box').style.display = 'block';
+    };
+    document.getElementById('show-login').onclick = () => {
+      document.getElementById('register-box').style.display = 'none';
+      document.getElementById('login-box').style.display = 'block';
+    };
+
+    function initApp() {
+      document.getElementById('auth-container').style.display = 'none';
+      document.getElementById('app-container').style.display = 'block';
+      const u = state.currentUser;
+      document.getElementById('user-info-display').textContent = `ACCESS GRANTED: ${u.name}`;
+      document.getElementById('display-rank').textContent = `RANK: ${u.rank}`;
+      
+      // منطق إخفاء أدوات التحكم في الخريطة عمن ليس قود فاذر
+      const mapTools = document.getElementById('map-editor-tools');
+      if (u.rank === 'godfather') {
+          mapTools.style.display = 'block';
+      } else {
+          mapTools.style.display = 'none';
+      }
+
+      if(u.rank === 'godfather') {
+        document.querySelectorAll('.godfather-only, .admin-only').forEach(el => el.style.display = 'block');
+        document.getElementById('nav-orders').style.display = 'flex';
+        document.getElementById('nav-gangs').style.display = 'flex';
+        document.getElementById('gangs-list-container').style.display = 'block';
+      } else {
+        document.getElementById('nav-gangs').style.display = 'none';
+        document.getElementById('gangs-list-container').style.display = 'none';
+        if(u.rank === 'Boss' || u.rank === 'Co Boss') {
+          document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'block');
+        }
+      }
+      refreshUI();
+    }
+
+    function refreshUI() {
+      // إعادة فحص الأدوات في كل تحديث للتأكد من الحالة
+      const mapTools = document.getElementById('map-editor-tools');
+      if (state.currentUser && state.currentUser.rank === 'godfather') {
+          mapTools.style.display = 'block';
+      } else {
+          mapTools.style.display = 'none';
+      }
+
+      renderGangs(); renderMembers(); renderTasks(); renderMarket();
+      renderOrders(); renderChatList(); renderGangWars(); 
+      updateSelects(); if(mainMap) loadMapShapes(); 
+    }
+
+    function updateSelects() {
+      const gangSel = document.querySelectorAll('#sel-invite-gang, #sel-task-gang, #sel-war-enemy');
+      gangSel.forEach(s => {
+        const isTask = s.id === 'sel-task-gang';
+        const isWar = s.id === 'sel-war-enemy';
+        s.innerHTML = isTask ? '<option value="all">للجميع</option>' : '';
+        state.gangs.forEach(g => {
+          if(isWar && state.currentUser && state.currentUser.gangId === g.id) return;
+          s.innerHTML += `<option value="${g.id}">${g.name}</option>`;
+        });
+      });
+    }
+
+    function initMap() {
+      if(mainMap) return;
+      mainMap = L.map('gang-map', { crs: L.CRS.Simple, minZoom: -3 });
+      
+      // --- الأسطر الجديدة: منع الخروج عن حدود الخريطة ---
+      const mapBounds = [[0, 0], [8192, 8192]];
+      mainMap.setMaxBounds(mapBounds);
+      mainMap.on('drag', function() {
+          mainMap.panInsideBounds(mapBounds, { animate: false });
+      });
+      // ----------------------------------------------
+
+      const bounds = [[0,0], [8192,8192]];
+      L.imageOverlay('https://www.bragitoff.com/wp-content/uploads/2015/11/GTAV_ATLUS_8192x8192.png', bounds).addTo(mainMap);
+      mainMap.fitBounds(bounds);
+      drawnItems = new L.FeatureGroup();
+      mainMap.addLayer(drawnItems);
+      loadMapShapes();
+      if(state.currentUser.rank === 'godfather') {
+        const drawControl = new L.Control.Draw({
+          edit: { featureGroup: drawnItems },
+          draw: { polyline: false, marker: true, circlemarker: false }
+        });
+        mainMap.addControl(drawControl);
+        mainMap.on(L.Draw.Event.CREATED, (e) => {
+          const layer = e.layer;
+          const label = prompt("أدخل مسمى الموقع:");
+          if(!label) return;
+          const style = {
+            color: document.getElementById('map-shape-color').value,
+            fillOpacity: document.getElementById('map-shape-opacity').value,
+            weight: 2
+          };
+          if(layer.setStyle) layer.setStyle(style);
+          const feature = layer.feature = layer.feature || {};
+          feature.type = "Feature";
+          feature.properties = { label, style, id: Date.now() };
+          attachMapPopup(layer);
+          drawnItems.addLayer(layer);
+          saveMap();
+        });
+        mainMap.on(L.Draw.Event.EDITED, saveMap);
+        mainMap.on(L.Draw.Event.DELETED, saveMap);
+      }
+    }
+
+    function loadMapShapes() {
+      if(!drawnItems) return;
+      drawnItems.clearLayers();
+      const features = state.mapShapes.features || (Array.isArray(state.mapShapes) ? state.mapShapes : []);
+      if(features.length > 0) {
+        L.geoJSON(state.mapShapes).eachLayer(layer => {
+          if(layer.feature.properties && layer.feature.properties.style) { layer.setStyle(layer.feature.properties.style); }
+          attachMapPopup(layer);
+          drawnItems.addLayer(layer);
+        });
+      }
+    }
+
+    function attachMapPopup(layer) {
+      if(!layer.feature || !layer.feature.properties) return;
+      const props = layer.feature.properties;
+      let html = `<b>${props.label}</b>`;
+      if(state.currentUser.rank === 'godfather') {
+        html += `<br><button class="btn-danger small mt-3" style="width:100%" onclick="deleteMapLayer(${props.id})">حذف النقطة</button>`;
+      }
+      layer.bindPopup(html);
+    }
+
+    function saveMap() { state.mapShapes = drawnItems.toGeoJSON(); syncData(); }
+
+    document.getElementById('btn-create-gang').onclick = () => {
+      const name = document.getElementById('in-gang-name').value;
+      const color = document.getElementById('in-gang-color').value;
+      if(!name) return;
+      state.gangs.push({ id: 'g'+Date.now(), name, color });
+      syncData(); refreshUI();
+    };
+
+    function renderGangs() {
+      const container = document.getElementById('list-gangs');
+      container.innerHTML = state.gangs.length ? '' : '<div class="list-empty">لا توجد سجلات عصابات</div>';
+      state.gangs.forEach(g => {
+        const count = state.members.filter(m => m.gangId === g.id).length;
+        const isGodfather = state.currentUser.rank === 'godfather';
+        container.innerHTML += `
+          <div class="item" style="display:flex; justify-content:space-between; align-items:center">
+            <div class="flex gap-2" style="display:flex; gap:10px; align-items:center">
+              <span style="width:12px; height:12px; border-radius:50%; background:${g.color}; box-shadow: 0 0 10px ${g.color}"></span>
+              <strong>${g.name}</strong>
+            </div>
+            <div class="flex gap-2">
+                <span class="pill pill-red">MEMBERS: ${count}</span>
+                ${isGodfather ? `<button class="btn-danger small-danger" onclick="deleteGang('${g.id}')">حذف</button>` : ''}
+            </div>
+          </div>
+        `;
+      });
+      document.getElementById('count-gangs').textContent = state.gangs.length;
+    }
+
+    document.getElementById('btn-gen-invite').onclick = () => {
+      const gangId = document.getElementById('sel-invite-gang').value;
+      const rank = document.getElementById('sel-invite-rank').value;
+      const code = "G-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+      state.invites.push({ code, gangId, rank, used: false });
+      syncData();
+      document.getElementById('invite-output').textContent = `ACCESS CODE: ${code}`;
+    };
+
+    function renderMembers() {
+      const container = document.getElementById('list-members');
+      container.innerHTML = '';
+      const filteredMembers = state.members.filter(m => {
+        if (state.currentUser.rank === 'godfather') return true;
+        return m.gangId === state.currentUser.gangId;
+      });
+      if (filteredMembers.length === 0) {
+        container.innerHTML = '<div class="list-empty">NO AGENTS FOUND</div>';
+        return;
+      }
+      filteredMembers.forEach(m => {
+        const g = state.gangs.find(x => x.id === m.gangId);
+        const canDelete = state.currentUser.rank === 'godfather' || 
+                         ((state.currentUser.rank === 'Boss' || state.currentUser.rank === 'Co Boss') && 
+                          m.gangId === state.currentUser.gangId && m.rank !== 'godfather' && m.id !== state.currentUser.id);
+
+        container.innerHTML += `
+          <div class="item" style="display:flex; justify-content:space-between; align-items:center">
+            <div style="display:flex; align-items:center; gap:12px">
+              <img src="${m.avatar || 'https://via.placeholder.com/40'}" style="width:40px; height:40px; border-radius:50%; object-fit:cover; border:1px solid var(--neon-red);">
+              <div>
+                <strong>${m.name}</strong>
+                <div class="subtitle">${g ? g.name : 'SYSTEM ADMIN'}</div>
+              </div>
+            </div>
+            <div class="flex gap-2">
+                <span class="pill ${m.rank==='godfather'?'pill-red':'pill-green'}" style="background:${m.rank==='godfather'?'var(--neon-red)':'#22c55e'}">${m.rank}</span>
+                ${canDelete ? `<button class="btn-danger small-danger" onclick="deleteMember('${m.id}')">حذف</button>` : ''}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    document.getElementById('btn-create-task').onclick = () => {
+      const title = document.getElementById('in-task-title').value;
+      const gangId = document.getElementById('sel-task-gang').value;
+      const desc = document.getElementById('in-task-desc').value;
+      state.tasks.push({ id: Date.now(), title, gangId, desc, status: 'نشط' });
+      syncData(); renderTasks();
+    };
+
+    function renderTasks() {
+      const container = document.getElementById('list-tasks');
+      const filtered = state.tasks.filter(t => t.gangId === 'all' || t.gangId === state.currentUser.gangId || state.currentUser.rank === 'godfather');
+      container.innerHTML = filtered.length ? '' : '<div class="list-empty">NO OPERATIONS ACTIVE</div>';
+      filtered.forEach(t => {
+        container.innerHTML += `
+          <div class="item" style="display:flex; justify-content:space-between; align-items:center">
+            <div><strong>${t.title}</strong><div class="subtitle">${t.desc}</div></div>
+            <div class="flex gap-2">
+                <span class="pill pill-red">${t.gangId === 'all' ? 'PUBLIC' : 'CLASSIFIED'}</span>
+                ${state.currentUser.rank === 'godfather' ? `<button class="btn-danger small-danger" onclick="deleteTask(${t.id})">حذف</button>` : ''}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    document.getElementById('btn-request-war').onclick = () => {
+      const enemyId = document.getElementById('sel-war-enemy').value;
+      const note = document.getElementById('in-war-note').value;
+      const myGang = state.gangs.find(g => g.id === state.currentUser.gangId);
+      const enemyGang = state.gangs.find(g => g.id === enemyId);
+      if(!myGang) return alert("يجب أن تكون في عصابة لطلب حرب");
+      const newWar = {
+        id: Date.now(), fromGang: myGang.name, toGang: enemyGang.name,
+        note: note || "تحدي رسمي", status: 'في انتظار رد القود فاذر', type: 'war_request'
+      };
+      state.gangWars.push(newWar);
+      state.orders.push({ id: newWar.id, itemName: `WAR REQUEST: ${myGang.name} VS ${enemyGang.name}`, gangName: myGang.name, status: 'انتظار', warRef: true });
+      syncData(); refreshUI();
+    };
+
+    function renderGangWars() {
+      const container = document.getElementById('list-war-status');
+      container.innerHTML = state.gangWars.length ? '' : '<div class="list-empty">NO ACTIVE CONFLICTS</div>';
+      
+      state.gangWars.forEach(w => {
+        const isGodfather = state.currentUser.rank === 'godfather';
+        
+        let controlHtml = `<span class="pill pill-red">${w.status}</span>`;
+        
+        // إذا كان المستخدم قود فاذر، نعرض له خيارات التحكم
+        if(isGodfather) {
+            controlHtml = `
+                <div class="flex gap-2" style="display:flex; gap:10px; align-items:center">
+                    <select class="war-status-control" onchange="changeWarStatus(${w.id}, this.value)">
+                        <option value="في انتظار الرد" ${w.status === 'في انتظار الرد' ? 'selected' : ''}>معلقة</option>
+                        <option value="جارية" ${w.status === 'جارية' ? 'selected' : ''}>جارية</option>
+                        <option value="منتهية" ${w.status === 'منتهية' ? 'selected' : ''}>منتهية</option>
+                    </select>
+                    <button class="btn-danger small-danger" onclick="deleteWar(${w.id})">حذف</button>
+                </div>
+            `;
+        }
+
+        container.innerHTML += `
+          <div class="item" style="display:flex; justify-content:space-between; align-items:center">
+            <div>
+                <strong>${w.fromGang} ⚔️ ${w.toGang}</strong>
+                <div class="subtitle">${w.note}</div>
+            </div>
+            ${controlHtml}
+          </div>`;
+      });
+    }
+
+    document.getElementById('btn-mk-add').onclick = () => {
+      const name = document.getElementById('mk-in-name').value;
+      const price = document.getElementById('mk-in-price').value;
+      const img = document.getElementById('mk-in-img').value || 'https://via.placeholder.com/50';
+      state.market.push({ id: Date.now(), name, price, img });
+      syncData(); renderMarket();
+    };
+
+    function renderMarket() {
+      const container = document.getElementById('list-market');
+      container.innerHTML = '';
+      state.market.forEach(i => {
+        const canBuy = state.currentUser.rank === 'Boss' || state.currentUser.rank === 'Co Boss';
+        container.innerHTML += `
+          <div class="item" style="display:flex; justify-content:space-between; align-items:center">
+            <div class="flex gap-2" style="display:flex; gap:15px; align-items:center">
+              <img src="${i.img}" style="width:50px; height:50px; border-radius:8px; border:1px solid #333">
+              <div><strong>${i.name}</strong><div class="subtitle" style="color:#22c55e">$${i.price}</div></div>
+            </div>
+            <div class="flex gap-2">
+                ${canBuy ? `<input type="number" id="qty-${i.id}" value="1" min="1" style="width:60px"><button class="btn-primary small" onclick="addToCart(${i.id})">طلب</button>` : ''}
+                ${state.currentUser.rank === 'godfather' ? `<button class="btn-danger small-danger" onclick="deleteMarketItem(${i.id})">حذف</button>` : ''}
+            </div>
+          </div>
+        `;
+      });
+      if (shoppingCart.length > 0) {
+        container.innerHTML += `
+          <div class="card mt-3" style="border: 1px dashed var(--neon-red); background: rgba(255,0,0,0.05); margin-top:20px">
+            <div class="flex-between" style="display:flex; justify-content:space-between"><strong>📦 شحنة جديدة (${shoppingCart.length})</strong><button class="btn-danger small" onclick="clearCart()">إلغاء</button></div>
+            <div id="cart-items-list" style="font-size:12px; margin-top:10px">${shoppingCart.map(item => `• ${item.name} [x${item.qty}]`).join('<br>')}</div>
+            <button class="btn-primary mt-3" style="width:100%; margin-top:15px" onclick="submitBulkOrder()">تأكيد الطلب المجمع</button>
+          </div>
+        `;
+      }
+    }
+
+    window.addToCart = (id) => {
+      const item = state.market.find(x => x.id === id);
+      const qty = parseInt(document.getElementById(`qty-${id}`).value) || 1;
+      const existing = shoppingCart.find(c => c.id === id);
+      if (existing) { existing.qty += qty; } else { shoppingCart.push({ id: item.id, name: item.name, qty: qty }); }
+      renderMarket(); 
+    };
+
+    window.clearCart = () => { shoppingCart = []; renderMarket(); };
+
+    window.submitBulkOrder = () => {
+      if (shoppingCart.length === 0) return;
+      const gang = state.gangs.find(g => g.id === state.currentUser.gangId);
+      state.orders.push({ id: Date.now(), itemName: "طلب مجمع: " + shoppingCart.map(i => `${i.name}(x${i.qty})`).join(', '), gangName: gang ? gang.name : 'مستقل', userName: state.currentUser.name, status: 'انتظار' });
+      shoppingCart = []; syncData(); renderMarket(); alert("تم إرسال الطلب للمزود");
+    };
+
+    function renderOrders() {
+      const container = document.getElementById('list-orders');
+      container.innerHTML = state.orders.length ? '' : '<div class="list-empty">لا يوجد طلبات معلقة</div>';
+      [...state.orders].reverse().forEach(o => {
+        container.innerHTML += `
+          <div class="item" style="display:flex; justify-content:space-between; align-items:center">
+            <div><strong>${o.itemName}</strong><div class="subtitle">SOURCE: ${o.gangName}</div></div>
+            <div class="flex gap-2">
+              <span class="pill pill-red">${o.status}</span>
+              ${state.currentUser.rank === 'godfather' && o.status === 'انتظار' ? `<button class="btn-primary small" onclick="updateOrder(${o.id}, 'مقبول')">✓</button><button class="btn-danger small" onclick="updateOrder(${o.id}, 'مرفوض')">✕</button>` : ''}
+              ${state.currentUser.rank === 'godfather' ? `<button class="btn-danger small-danger" onclick="state.orders=state.orders.filter(x=>x.id!==${o.id});syncData();refreshUI();">حذف</button>` : ''}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    window.updateOrder = (id, status) => {
+      const order = state.orders.find(o => o.id === id);
+      order.status = status;
+      if(order.warRef) { const war = state.gangWars.find(w => w.id === id); if(war) war.status = status; }
+      syncData(); refreshUI();
+    };
+
+    function renderChatList() {
+      const container = document.getElementById('list-chats');
+      container.innerHTML = '';
+      if(state.currentUser.rank === 'godfather') {
+        state.members.filter(m => m.rank !== 'godfather').forEach(r => {
+          container.innerHTML += `<div class="item cursor-pointer" onclick="openChat('${r.id}', '${r.name}')"><strong>${r.name}</strong> <span class="pill pill-red">${r.rank}</span></div>`;
+        });
+      } else {
+        container.innerHTML += `<div class="item cursor-pointer" onclick="openChat('u1', 'الـ Godfather')"><strong>الـ Godfather</strong> <span class="pill pill-red">إدارة</span></div>`;
+      }
+    }
+
+    window.openChat = (id, name) => {
+      state.activeChatTarget = id;
+      document.getElementById('chat-window').style.display = 'block';
+      document.getElementById('active-chat-name').textContent = "قناة مشفرة: " + name;
+      renderMessages();
+    };
+
+    function renderMessages() {
+      const container = document.getElementById('chat-messages');
+      container.innerHTML = '';
+      state.messages.filter(m => (m.from === state.currentUser.id && m.to === state.activeChatTarget) || (m.to === state.currentUser.id && m.from === state.activeChatTarget))
+      .forEach(m => {
+        const isMe = m.from === state.currentUser.id;
+        container.innerHTML += `<div class="bubble ${isMe ? 'msg-sys' : 'msg-user'}">${m.text}<div style="font-size:9px; opacity:0.5; margin-top:5px; text-align:left">${m.time}</div></div>`;
+      });
+      container.scrollTop = container.scrollHeight;
+    }
+
+    document.getElementById('btn-send-msg').onclick = () => {
+      const text = document.getElementById('chat-input').value;
+      if(!text || !state.activeChatTarget) return;
+      state.messages.push({ from: state.currentUser.id, to: state.activeChatTarget, text, time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) });
+      document.getElementById('chat-input').value = '';
+      syncData(); renderMessages();
+    };
+
+    window.addEventListener('storage', () => {
+      const keys = ['gangs', 'members', 'mapShapes', 'gangWars', 'orders', 'tasks', 'invites', 'market', 'msgs'];
+      keys.forEach(key => {
+          const stored = localStorage.getItem('g_'+key.replace('Shapes',''));
+          if(stored) state[key === 'msgs' ? 'messages' : key] = JSON.parse(stored);
+      });
+      refreshUI();
+    });
+  </script>
+</body>
+</html>
